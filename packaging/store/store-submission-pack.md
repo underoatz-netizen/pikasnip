@@ -1,4 +1,4 @@
-# PikaSnip v0.1.0 — Microsoft Store Submission Pack (Track A)
+# PikaSnip v0.1.1 — Microsoft Store Submission Pack
 
 Ready-to-paste reference pack for Partner Center submission.  
 All claims below are verified directly against `README.md`, `packaging/msix/AppxManifest.xml`, and `src/`.
@@ -8,8 +8,8 @@ All claims below are verified directly against `README.md`, `packaging/msix/Appx
 ## 1. Pre-Upload Guard & Package Verification
 
 > **CRITICAL UPLOAD GUARD:**  
-> Upload **ONLY** `dist\PikaSnip_0.1.0.0_x64_Store.msix`.  
-> **NEVER** upload `dist\PikaSnip_0.1.0.0_x64.msix` (that is the `CN=OZ Lab` sideload build and Partner Center will reject it).
+> Upload **ONLY** `dist\PikaSnip_0.1.1.0_x64_Store.msix`.  
+> **NEVER** upload `dist\PikaSnip_0.1.1.0_x64.msix` (that is the `CN=OZ Lab` sideload build and Partner Center will reject it).
 
 ### Store Identity Summary
 
@@ -19,7 +19,7 @@ All claims below are verified directly against `README.md`, `packaging/msix/Appx
 | `Package/Identity/Publisher` | `CN=32712C20-BC4B-401E-88B4-4958AC476B66` |
 | `Package/Identity/PublisherDisplayName` | `OZ Lab` |
 | Package Family Name (PFN) | `OZLab.PikaSnip_81we41zcpabw6` |
-| `Version` | `0.1.0.0` (4th part = `0` required for Store) |
+| `Version` | `0.1.1.0` (4th part = `0` required for Store) |
 | Architecture | `x64` (`Windows.Desktop`, Min `10.0.19041.0`) |
 | Store Product ID | `9PG899T27FBZ` |
 
@@ -31,8 +31,8 @@ All claims below are verified directly against `README.md`, `packaging/msix/Appx
 Run in PowerShell from `E:\Projects\Pika Suite\PikaSnip`:
 
 ```powershell
-$expected = (Get-Content .\dist\PikaSnip_0.1.0.0_x64_Store.msix.sha256 -Raw).Trim().Split()[0].ToUpperInvariant()
-$actual   = (Get-FileHash .\dist\PikaSnip_0.1.0.0_x64_Store.msix -Algorithm SHA256).Hash.ToUpperInvariant()
+$expected = (Get-Content .\dist\PikaSnip_0.1.1.0_x64_Store.msix.sha256 -Raw).Trim().Split()[0].ToUpperInvariant()
+$actual   = (Get-FileHash .\dist\PikaSnip_0.1.1.0_x64_Store.msix -Algorithm SHA256).Hash.ToUpperInvariant()
 [pscustomobject]@{ Expected = $expected; Actual = $actual; Match = ($expected -eq $actual) }
 ```
 
@@ -52,7 +52,7 @@ Also upload Store logo asset: `packaging/store/StoreLogo-300x300.png` (300×300 
 ```text
 PikaSnip is a fast, lightweight, 100% offline screenshot, floating pin, and Thai/English OCR utility built natively in C++20 and Win32/Direct2D for Windows 10 and Windows 11 (x64).
 
-Designed with a Zero-Bloat architecture, PikaSnip runs silently in the system tray with under 15 MB idle standby RAM (measured at 10.79–11.33 MB on a clean Windows 11 build 26100 system) and zero background bloat—no Electron, no WebView2, no Qt, no .NET runtime, and zero telemetry. Its 754,688-byte executable links the static CRT (/MT), and Microsoft ONNX Runtime (v1.32.0) is loaded lazily only when you trigger OCR.
+Designed with a Zero-Bloat architecture, PikaSnip runs silently in the system tray with under 15 MB idle standby RAM (measured at 10.88–11.30 MB on a clean Windows 11 build 26100 system) and zero background bloat—no Electron, no WebView2, no Qt, no .NET runtime, and zero telemetry. Its 758,272-byte executable links the static CRT (/MT), and Microsoft ONNX Runtime (v1.32.0) is loaded lazily only when you trigger OCR.
 
 Key Capabilities:
 • Instant Region & Window Capture: Press PrintScreen or Alt+A (or click the tray icon) to capture across multi-monitor and mixed-DPI displays. Hover to auto-detect windows or drag a custom region with 8 resize handles.
@@ -76,6 +76,12 @@ Key Capabilities:
 - **Search terms (7 / 7):**
   `screenshot`, `snipping tool`, `ocr`, `thai ocr`, `pin image`, `screen capture`, `annotation`
 
+#### What's new in 0.1.1 (English)
+
+- The system tray tooltip now shows **"PikaSnip"**.
+- The right-click tray menu is now dark with a **"PikaSnip"** header.
+- Capture, pin, annotation, and offline OCR behavior is unchanged.
+
 ---
 
 ### Thai (`th-TH`)
@@ -88,7 +94,7 @@ Key Capabilities:
 ```text
 PikaSnip คือเครื่องมือจับภาพหน้าจอ ปักหมุดภาพลอยบนหน้าจอ และอ่านข้อความภาษาไทย/อังกฤษแบบออฟไลน์ 100% พัฒนาแบบ Native ด้วย C++20 และ Win32/Direct2D สำหรับ Windows 10 และ Windows 11 (x64)
 
-ออกแบบตามแนวทาง Zero-Bloat ให้เปิดไว กินแรมต่ำขณะสแตนด์บายไม่ถึง 15 MB (วัดได้ 10.79–11.33 MB บนเครื่องทดสอบ Windows 11 build 26100) ไม่พ่วง Electron, WebView2, Qt หรือ .NET runtime และไม่มี telemetry ตัวโปรแกรม PikaSnip.exe ขนาด 754,688 ไบต์ใช้ static CRT (/MT) และจะโหลด Microsoft ONNX Runtime (v1.32.0) แบบ lazy เฉพาะเมื่อผู้ใช้สั่งรัน OCR เท่านั้น
+ออกแบบตามแนวทาง Zero-Bloat ให้เปิดไว กินแรมต่ำขณะสแตนด์บายไม่ถึง 15 MB (วัดได้ 10.88–11.30 MB บนเครื่องทดสอบ Windows 11 build 26100) ไม่พ่วง Electron, WebView2, Qt หรือ .NET runtime และไม่มี telemetry ตัวโปรแกรม PikaSnip.exe ขนาด 758,272 ไบต์ใช้ static CRT (/MT) และจะโหลด Microsoft ONNX Runtime (v1.32.0) แบบ lazy เฉพาะเมื่อผู้ใช้สั่งรัน OCR เท่านั้น
 
 ความสามารถหลัก:
 • จับภาพหน้าต่างและพื้นที่อิสระทันที: กด PrintScreen หรือ Alt+A (หรือคลิกไอคอนใน System Tray) รองรับหลายจอและหลายระดับ DPI ตรวจจับหน้าต่างอัตโนมัติเมื่อชี้เมาส์ หรือลากเลือกพื้นที่พร้อมจุดปรับขนาด 8 ด้าน
@@ -111,6 +117,12 @@ PikaSnip คือเครื่องมือจับภาพหน้า�
 
 - **คำค้นหา (Search terms, 7 / 7):**
   `จับภาพหน้าจอ`, `แคปหน้าจอ`, `ocr ภาษาไทย`, `ปักหมุดรูป`, `screenshot`, `snip`, `oz lab`
+
+#### มีอะไรใหม่ใน 0.1.1 (ภาษาไทย)
+
+- tooltip ที่ถาดระบบ (system tray) แสดงชื่อ **"PikaSnip"** แล้ว
+- เมนูคลิกขวาที่ถาดระบบเป็นธีมมืดพร้อมหัวข้อ **"PikaSnip"**
+- การจับภาพ ปักหมุด วาดคำอธิบาย และ OCR แบบออฟไลน์ยังทำงานเหมือนเดิมทุกประการ
 
 ---
 
@@ -182,7 +194,7 @@ Capture on a real interactive Windows 11 desktop (not headless sessions) at **19
 Copy-paste the text below into **Partner Center → Submission → Notes for certification**:
 
 ```text
-PikaSnip v0.1.0 is a native C++20 Win32/Direct2D desktop screenshot, floating pin, and 100% offline Thai/English OCR utility by OZ Lab.
+PikaSnip v0.1.1 is a native C++20 Win32/Direct2D desktop screenshot, floating pin, and 100% offline Thai/English OCR utility by OZ Lab.
 
 1. Why runFullTrust is required:
    - Multi-monitor and mixed-DPI desktop capture via DXGI Desktop Duplication with GDI fallback (requires full desktop window/surface access).

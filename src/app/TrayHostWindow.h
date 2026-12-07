@@ -43,6 +43,9 @@ private:
     void PinFromClipboard();
     void PinFrame(pikasnip::capture::CapturedFrame&& frame, std::optional<POINT> initialPos);
     void RunOcrOnFrame(pikasnip::capture::CapturedFrame&& frame);
+    void EnsureTrayMenuFont(UINT dpi) noexcept;
+    void MeasureTrayMenuItem(HWND hwnd, LPMEASUREITEMSTRUCT mis) noexcept;
+    void DrawTrayMenuItem(LPDRAWITEMSTRUCT dis) noexcept;
 
     HINSTANCE hInstance_ = nullptr;
     pikasnip::platform::D2dContext& d2d_;
@@ -53,6 +56,8 @@ private:
     UINT taskbarCreatedMsg_ = 0;
     bool trayIconAdded_ = false;
     bool trayVersion4_ = false;
+    HFONT trayMenuFont_ = nullptr;
+    UINT trayMenuFontDpi_ = 0;
 
     HotkeyManager hotkeys_;
     pikasnip::capture::CaptureEngine captureEngine_;

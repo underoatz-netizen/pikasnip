@@ -75,7 +75,7 @@ foreach ($modelFile in @("det.onnx", "rec.onnx", "rec2.onnx", "rec_dict.txt", "N
     Copy-Item $srcFile (Join-Path $modelsDestDir $modelFile) -Force
 }
 
-$zipOut = Join-Path $DistDir "PikaSnip_0.1.0_Portable_x64.zip"
+$zipOut = Join-Path $DistDir "PikaSnip_0.1.1_Portable_x64.zip"
 if (Test-Path $zipOut) {
     Remove-Item $zipOut -Force
 }

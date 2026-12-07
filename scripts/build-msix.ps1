@@ -246,7 +246,7 @@ foreach ($modelFile in @("det.onnx", "rec.onnx", "rec2.onnx", "rec_dict.txt", "N
     Copy-Item $srcFile (Join-Path $modelsDestDir $modelFile) -Force
 }
 
-$msixBaseName = "PikaSnip_0.1.0.0_x64"
+$msixBaseName = "PikaSnip_0.1.1.0_x64"
 if ($Store) { $msixBaseName += "_Store" }
 $msixOut = Join-Path $DistDir ($msixBaseName + ".msix")
 $cerPath = Join-Path $DistDir ($msixBaseName + ".cer")

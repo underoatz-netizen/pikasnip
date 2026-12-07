@@ -1,9 +1,12 @@
 #include "TrayHostWindow.h"
 #include "pikasnip/platform/Clipboard.h"
+#include "pikasnip/platform/Dpi.h"
 #include "pikasnip/platform/StartupManager.h"
 
 #include <shellapi.h>
+#include <shellscalingapi.h>
 
+#include <array>
 #include <utility>
 
 namespace pikasnip::app {
@@ -27,6 +30,43 @@ enum MenuCommandId : UINT {
     IDM_PIN_CLIPBOARD = 1007,
     IDM_CLOSE_ALL_PINS = 1008
 };
+
+// Non-command owner-draw IDs (header/separators). Never dispatched in WM_COMMAND.
+enum TrayDecorId : UINT {
+    IDM_TRAY_HEADER = 2001,
+    IDM_TRAY_SEP_TOP = 2002,
+    IDM_TRAY_SEP_MID = 2003,
+    IDM_TRAY_SEP_BOTTOM = 2004
+};
+
+struct TrayMenuDrawItem {
+    enum class Kind { Header, Item, Separator };
+    const wchar_t* text = nullptr;
+    Kind kind = Kind::Item;
+    bool checked = false;
+};
+
+// Dark tray menu palette (matches overlay/toast).
+constexpr COLORREF kTrayMenuBg = RGB(0x1E, 0x1E, 0x1E);
+constexpr COLORREF kTrayMenuHover = RGB(0x2D, 0x2D, 0x30);
+constexpr COLORREF kTrayMenuBorder = RGB(0x3A, 0x3A, 0x3A);
+constexpr COLORREF kTrayMenuText = RGB(0xE5, 0xE7, 0xEB);
+constexpr COLORREF kTrayMenuHeaderText = RGB(0xF9, 0xFA, 0xFB);
+constexpr COLORREF kTrayMenuAccent = RGB(0x38, 0xBD, 0xF8);
+
+UINT MonitorDpiForPoint(POINT pt) noexcept {
+    HMONITOR monitor = ::MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    if (monitor != nullptr) {
+        UINT dpiX = 0;
+        UINT dpiY = 0;
+        if (SUCCEEDED(::GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)) &&
+            dpiX != 0) {
+            return dpiX;
+        }
+    }
+    const UINT sysDpi = ::GetDpiForSystem();
+    return sysDpi != 0 ? sysDpi : 96U;
+}
 
 bool RegisterTrayHostClass(HINSTANCE hInstance, WNDPROC wndProc) noexcept {
     WNDCLASSEXW wc{};
@@ -147,6 +187,12 @@ void TrayHostWindow::Destroy() noexcept {
         trayIcon_ = nullptr;
         ownsTrayIcon_ = false;
     }
+
+    if (trayMenuFont_ != nullptr) {
+        ::DeleteObject(trayMenuFont_);
+        trayMenuFont_ = nullptr;
+    }
+    trayMenuFontDpi_ = 0;
 }
 
 bool TrayHostWindow::AddTrayIcon() noexcept {
@@ -157,10 +203,10 @@ bool TrayHostWindow::AddTrayIcon() noexcept {
     nid.cbSize = sizeof(nid);
     nid.hWnd = hwnd_;
     nid.uID = kTrayIconId;
-    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     nid.uCallbackMessage = kTrayCallbackMsg;
     nid.hIcon = trayIcon_;
-    ::lstrcpynW(nid.szTip, L"PikaSnip (PrtSc / Alt+A / Alt+T / Alt+P)", static_cast<int>(std::size(nid.szTip)));
+    ::lstrcpynW(nid.szTip, L"PikaSnip", static_cast<int>(std::size(nid.szTip)));
 
     trayIconAdded_ = ::Shell_NotifyIconW(NIM_ADD, &nid) != FALSE;
     trayVersion4_ = false;
@@ -183,33 +229,243 @@ void TrayHostWindow::RemoveTrayIcon() noexcept {
     trayIconAdded_ = false;
 }
 
+void TrayHostWindow::EnsureTrayMenuFont(UINT dpi) noexcept {
+    if (trayMenuFont_ != nullptr && trayMenuFontDpi_ == dpi) {
+        return;
+    }
+    if (trayMenuFont_ != nullptr) {
+        ::DeleteObject(trayMenuFont_);
+        trayMenuFont_ = nullptr;
+    }
+    const int pxHeight = -::MulDiv(9, static_cast<int>(dpi != 0 ? dpi : 96U), 72);
+    trayMenuFont_ = ::CreateFontW(
+        pxHeight,
+        0,
+        0,
+        0,
+        FW_NORMAL,
+        FALSE,
+        FALSE,
+        FALSE,
+        DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS,
+        CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE,
+        L"Segoe UI");
+    trayMenuFontDpi_ = dpi;
+}
+
+void TrayHostWindow::MeasureTrayMenuItem(HWND hwnd, LPMEASUREITEMSTRUCT mis) noexcept {
+    using pikasnip::platform::ScaleForDpi;
+    const auto* draw = reinterpret_cast<const TrayMenuDrawItem*>(mis->itemData);
+    const UINT dpi = trayMenuFontDpi_ != 0 ? trayMenuFontDpi_ : 96U;
+
+    if (draw == nullptr || draw->kind == TrayMenuDrawItem::Kind::Separator) {
+        mis->itemWidth = 0;
+        mis->itemHeight = static_cast<UINT>(ScaleForDpi(9, dpi));
+        return;
+    }
+    if (draw->kind == TrayMenuDrawItem::Kind::Header) {
+        mis->itemWidth = static_cast<UINT>(ScaleForDpi(220, dpi));
+        mis->itemHeight = static_cast<UINT>(ScaleForDpi(30, dpi));
+        return;
+    }
+
+    int textW = 0;
+    int textH = 0;
+    HDC hdc = ::GetDC(hwnd);
+    if (hdc != nullptr) {
+        HGDIOBJ old = nullptr;
+        if (trayMenuFont_ != nullptr) {
+            old = ::SelectObject(hdc, trayMenuFont_);
+        }
+        SIZE sz{};
+        if (draw->text != nullptr &&
+            ::GetTextExtentPoint32W(hdc, draw->text, static_cast<int>(::lstrlenW(draw->text)), &sz)) {
+            textW = sz.cx;
+            textH = sz.cy;
+        }
+        if (old != nullptr) {
+            ::SelectObject(hdc, old);
+        }
+        ::ReleaseDC(hwnd, hdc);
+    }
+
+    const int32_t minH = ScaleForDpi(26, dpi);
+    const int32_t paddedH = textH + ScaleForDpi(8, dpi);
+    const int32_t width =
+        textW + ScaleForDpi(28, dpi) + ScaleForDpi(16, dpi);
+    const int32_t minW = ScaleForDpi(220, dpi);
+    mis->itemWidth = static_cast<UINT>(width > minW ? width : minW);
+    mis->itemHeight = static_cast<UINT>(paddedH > minH ? paddedH : minH);
+}
+
+void TrayHostWindow::DrawTrayMenuItem(LPDRAWITEMSTRUCT dis) noexcept {
+    using pikasnip::platform::ScaleForDpi;
+    const auto* draw = reinterpret_cast<const TrayMenuDrawItem*>(dis->itemData);
+    if (draw == nullptr) {
+        return;
+    }
+    const UINT dpi = trayMenuFontDpi_ != 0 ? trayMenuFontDpi_ : 96U;
+    const RECT& rc = dis->rcItem;
+
+    HBRUSH bg = ::CreateSolidBrush(
+        (draw->kind == TrayMenuDrawItem::Kind::Item &&
+         (dis->itemState & ODS_SELECTED) != 0 &&
+         (dis->itemState & ODS_DISABLED) == 0)
+            ? kTrayMenuHover
+            : kTrayMenuBg);
+    if (bg != nullptr) {
+        ::FillRect(dis->hDC, &rc, bg);
+        ::DeleteObject(bg);
+    }
+
+    if (draw->kind == TrayMenuDrawItem::Kind::Separator) {
+        const int insetL = ScaleForDpi(28, dpi);
+        const int insetR = ScaleForDpi(16, dpi);
+        const int y = (rc.top + rc.bottom) / 2;
+        HPEN pen = ::CreatePen(PS_SOLID, 1, kTrayMenuBorder);
+        if (pen != nullptr) {
+            HGDIOBJ old = ::SelectObject(dis->hDC, pen);
+            ::MoveToEx(dis->hDC, rc.left + insetL, y, nullptr);
+            ::LineTo(dis->hDC, rc.right - insetR, y);
+            ::SelectObject(dis->hDC, old);
+            ::DeleteObject(pen);
+        }
+        return;
+    }
+
+    const int oldBk = ::SetBkMode(dis->hDC, TRANSPARENT);
+    const COLORREF oldFg = ::GetTextColor(dis->hDC);
+    HGDIOBJ oldFont = nullptr;
+    if (trayMenuFont_ != nullptr) {
+        oldFont = ::SelectObject(dis->hDC, trayMenuFont_);
+    }
+
+    if (draw->kind == TrayMenuDrawItem::Kind::Header) {
+        // Accent bar on the left.
+        const int barW = ScaleForDpi(3, dpi);
+        const int barH = (rc.bottom - rc.top) - ScaleForDpi(12, dpi);
+        const int barX = rc.left + ScaleForDpi(12, dpi);
+        const int barY = rc.top + ((rc.bottom - rc.top) - barH) / 2;
+        HBRUSH accent = ::CreateSolidBrush(kTrayMenuAccent);
+        if (accent != nullptr) {
+            RECT bar{barX, barY, barX + barW, barY + barH};
+            ::FillRect(dis->hDC, &bar, accent);
+            ::DeleteObject(accent);
+        }
+        ::SetTextColor(dis->hDC, kTrayMenuHeaderText);
+        RECT textRc{barX + barW + ScaleForDpi(10, dpi), rc.top, rc.right - ScaleForDpi(8, dpi), rc.bottom};
+        ::DrawTextW(
+            dis->hDC,
+            draw->text,
+            -1,
+            &textRc,
+            DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+    } else {
+        const int gutter = ScaleForDpi(28, dpi);
+        if (draw->checked) {
+            // Accent check mark in the left gutter.
+            HPEN pen = ::CreatePen(PS_SOLID, ScaleForDpi(2, dpi) < 2 ? 2 : ScaleForDpi(2, dpi), kTrayMenuAccent);
+            if (pen != nullptr) {
+                HGDIOBJ old = ::SelectObject(dis->hDC, pen);
+                const int cx = rc.left + gutter / 2;
+                const int cy = (rc.top + rc.bottom) / 2;
+                const int s = ScaleForDpi(5, dpi);
+                ::MoveToEx(dis->hDC, cx - s, cy, nullptr);
+                ::LineTo(dis->hDC, cx - s / 3, cy + s / 2);
+                ::LineTo(dis->hDC, cx + s, cy - s);
+                ::SelectObject(dis->hDC, old);
+                ::DeleteObject(pen);
+            }
+        }
+        ::SetTextColor(dis->hDC, kTrayMenuText);
+        RECT textRc{rc.left + gutter, rc.top, rc.right - ScaleForDpi(16, dpi), rc.bottom};
+        ::DrawTextW(
+            dis->hDC,
+            draw->text,
+            -1,
+            &textRc,
+            DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_NOPREFIX);
+    }
+
+    if (oldFont != nullptr) {
+        ::SelectObject(dis->hDC, oldFont);
+    }
+    ::SetTextColor(dis->hDC, oldFg);
+    ::SetBkMode(dis->hDC, oldBk);
+}
+
 void TrayHostWindow::ShowContextMenu() {
+    POINT pt{};
+    if (!::GetCursorPos(&pt)) {
+        pt = POINT{0, 0};
+    }
+    const UINT dpi = MonitorDpiForPoint(pt);
+    EnsureTrayMenuFont(dpi);
+
+    // Draw data lives on this stack frame; TrackPopupMenu blocks until the
+    // menu dismisses, so every pointer stays valid until DestroyMenu returns.
+    std::array<TrayMenuDrawItem, 12> draw{};
+    size_t count = 0;
+    bool appendOk = true;
+    auto push = [&](UINT id, UINT flags, TrayMenuDrawItem item, HMENU menu) {
+        if (!appendOk || count >= draw.size()) {
+            appendOk = false;
+            return;
+        }
+        draw[count] = item;
+        if (::AppendMenuW(
+                menu,
+                flags | MF_OWNERDRAW,
+                id,
+                reinterpret_cast<LPCWSTR>(&draw[count])) == FALSE) {
+            appendOk = false;
+            return;
+        }
+        ++count;
+    };
+
+    const bool startupEnabled = pikasnip::platform::IsStartupEnabled();
+    const bool hasPins = pinManager_.count() > 0U;
+    const size_t expected =
+        hasPins ? draw.size() : draw.size() - 1U;
+
     HMENU menu = ::CreatePopupMenu();
     if (menu == nullptr) {
         return;
     }
 
-    const bool startupEnabled = pikasnip::platform::IsStartupEnabled();
-
-    ::AppendMenuW(menu, MF_STRING, IDM_CAPTURE_NOW, L"Capture Now (PrtSc / Alt+A)");
-    ::AppendMenuW(menu, MF_STRING, IDM_QUICK_OCR, L"Quick OCR (Alt+T)");
-    ::AppendMenuW(menu, MF_STRING, IDM_PIN_CLIPBOARD, L"Pin Clipboard (Alt+P)");
-    ::AppendMenuW(menu, MF_STRING, IDM_DELAY_3S, L"Delayed Capture (3s)");
-    ::AppendMenuW(menu, MF_STRING, IDM_DELAY_5S, L"Delayed Capture (5s)");
-    if (pinManager_.count() > 0U) {
-        ::AppendMenuW(menu, MF_STRING, IDM_CLOSE_ALL_PINS, L"Close All Pins");
+    push(IDM_TRAY_HEADER, MF_DISABLED, TrayMenuDrawItem{L"PikaSnip", TrayMenuDrawItem::Kind::Header, false}, menu);
+    push(IDM_TRAY_SEP_TOP, MF_DISABLED, TrayMenuDrawItem{nullptr, TrayMenuDrawItem::Kind::Separator, false}, menu);
+    push(IDM_CAPTURE_NOW, 0, TrayMenuDrawItem{L"Capture Now (PrtSc / Alt+A)", TrayMenuDrawItem::Kind::Item, false}, menu);
+    push(IDM_QUICK_OCR, 0, TrayMenuDrawItem{L"Quick OCR (Alt+T)", TrayMenuDrawItem::Kind::Item, false}, menu);
+    push(IDM_PIN_CLIPBOARD, 0, TrayMenuDrawItem{L"Pin Clipboard (Alt+P)", TrayMenuDrawItem::Kind::Item, false}, menu);
+    push(IDM_DELAY_3S, 0, TrayMenuDrawItem{L"Delayed Capture (3s)", TrayMenuDrawItem::Kind::Item, false}, menu);
+    push(IDM_DELAY_5S, 0, TrayMenuDrawItem{L"Delayed Capture (5s)", TrayMenuDrawItem::Kind::Item, false}, menu);
+    if (hasPins) {
+        push(IDM_CLOSE_ALL_PINS, 0, TrayMenuDrawItem{L"Close All Pins", TrayMenuDrawItem::Kind::Item, false}, menu);
     }
-    ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    ::AppendMenuW(
-        menu,
-        MF_STRING | (startupEnabled ? MF_CHECKED : MF_UNCHECKED),
-        IDM_RUN_AT_STARTUP,
-        L"Run at Startup");
-    ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    ::AppendMenuW(menu, MF_STRING, IDM_EXIT, L"Exit");
+    push(IDM_TRAY_SEP_MID, MF_DISABLED, TrayMenuDrawItem{nullptr, TrayMenuDrawItem::Kind::Separator, false}, menu);
+    push(IDM_RUN_AT_STARTUP, startupEnabled ? MF_CHECKED : MF_UNCHECKED, TrayMenuDrawItem{L"Run at Startup", TrayMenuDrawItem::Kind::Item, startupEnabled}, menu);
+    push(IDM_TRAY_SEP_BOTTOM, MF_DISABLED, TrayMenuDrawItem{nullptr, TrayMenuDrawItem::Kind::Separator, false}, menu);
+    push(IDM_EXIT, 0, TrayMenuDrawItem{L"Exit", TrayMenuDrawItem::Kind::Item, false}, menu);
 
-    POINT pt{};
-    ::GetCursorPos(&pt);
+    if (!appendOk || count != expected) {
+        ::DestroyMenu(menu);
+        return;
+    }
+
+    const HBRUSH bgBrush = ::CreateSolidBrush(kTrayMenuBg);
+    if (bgBrush != nullptr) {
+        MENUINFO mi{};
+        mi.cbSize = sizeof(mi);
+        mi.fMask = MIM_BACKGROUND;
+        mi.hbrBack = bgBrush;
+        (void)::SetMenuInfo(menu, &mi);
+    }
+
     ::SetForegroundWindow(hwnd_);
     ::TrackPopupMenu(
         menu,
@@ -221,6 +477,9 @@ void TrayHostWindow::ShowContextMenu() {
         nullptr);
     ::PostMessageW(hwnd_, WM_NULL, 0, 0);
     ::DestroyMenu(menu);
+    if (bgBrush != nullptr) {
+        ::DeleteObject(bgBrush);
+    }
 }
 
 void TrayHostWindow::ScheduleCapture(int delaySeconds) {
@@ -401,6 +660,24 @@ LRESULT TrayHostWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
                 ::KillTimer(hwnd, kDelayCaptureTimerId);
                 StartCaptureNow();
                 return 0;
+            }
+            break;
+        }
+
+        case WM_MEASUREITEM: {
+            auto* mis = reinterpret_cast<LPMEASUREITEMSTRUCT>(lParam);
+            if (mis != nullptr && mis->CtlType == ODT_MENU) {
+                MeasureTrayMenuItem(hwnd, mis);
+                return TRUE;
+            }
+            break;
+        }
+
+        case WM_DRAWITEM: {
+            auto* dis = reinterpret_cast<LPDRAWITEMSTRUCT>(lParam);
+            if (dis != nullptr && dis->CtlType == ODT_MENU) {
+                DrawTrayMenuItem(dis);
+                return TRUE;
             }
             break;
         }

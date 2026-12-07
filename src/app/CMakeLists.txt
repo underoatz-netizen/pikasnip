@@ -17,6 +17,7 @@ target_link_libraries(PikaSnip
         pikasnip_pin
         pikasnip_ocr
         psapi
+        shcore
 )
 
 add_custom_command(TARGET PikaSnip POST_BUILD

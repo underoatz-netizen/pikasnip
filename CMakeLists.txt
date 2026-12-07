@@ -8,7 +8,7 @@ if(PIKASNIP_STATIC_CRT)
 endif()
 
 project(PikaSnip
-    VERSION 0.1.0
+    VERSION 0.1.1
     DESCRIPTION "PikaSnip - Zero-bloat native Windows screenshot utility"
     LANGUAGES CXX)
 

@@ -7,7 +7,7 @@
   once. It must not also be embedded from pikasnip.rc.
 -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
-  <assemblyIdentity type="win32" name="OZLab.PikaSnip" version="0.1.0.0" processorArchitecture="amd64" />
+  <assemblyIdentity type="win32" name="OZLab.PikaSnip" version="0.1.1.0" processorArchitecture="amd64" />
   <description>PikaSnip</description>
 
   <!-- Windows 10 and Windows 11 share this GUID. -->
