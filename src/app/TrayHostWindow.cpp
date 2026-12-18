@@ -7,6 +7,7 @@
 #include <shellscalingapi.h>
 
 #include <array>
+#include <new>
 #include <utility>
 
 namespace pikasnip::app {
@@ -28,7 +29,8 @@ enum MenuCommandId : UINT {
     IDM_EXIT = 1005,
     IDM_QUICK_OCR = 1006,
     IDM_PIN_CLIPBOARD = 1007,
-    IDM_CLOSE_ALL_PINS = 1008
+    IDM_CLOSE_ALL_PINS = 1008,
+    IDM_SCROLL_CAPTURE = 1009
 };
 
 // Non-command owner-draw IDs (header/separators). Never dispatched in WM_COMMAND.
@@ -117,6 +119,10 @@ TrayHostWindow::TrayHostWindow(
         [this](pikasnip::capture::CapturedFrame&& frame) {
             RunOcrOnFrame(std::move(frame));
         });
+    overlay_.SetScrollCallback(
+        [this](pikasnip::platform::RectI region) {
+            StartScrollCapture(region);
+        });
 }
 
 TrayHostWindow::~TrayHostWindow() {
@@ -168,6 +174,7 @@ bool TrayHostWindow::Create() {
 }
 
 void TrayHostWindow::Destroy() noexcept {
+    scrollCapture_.Shutdown();
     overlay_.Close(false);
     toast_.Close();
     pinManager_.CloseAll();
@@ -407,7 +414,7 @@ void TrayHostWindow::ShowContextMenu() {
 
     // Draw data lives on this stack frame; TrackPopupMenu blocks until the
     // menu dismisses, so every pointer stays valid until DestroyMenu returns.
-    std::array<TrayMenuDrawItem, 12> draw{};
+    std::array<TrayMenuDrawItem, 13> draw{};
     size_t count = 0;
     bool appendOk = true;
     auto push = [&](UINT id, UINT flags, TrayMenuDrawItem item, HMENU menu) {
@@ -440,6 +447,7 @@ void TrayHostWindow::ShowContextMenu() {
     push(IDM_TRAY_HEADER, MF_DISABLED, TrayMenuDrawItem{L"PikaSnip", TrayMenuDrawItem::Kind::Header, false}, menu);
     push(IDM_TRAY_SEP_TOP, MF_DISABLED, TrayMenuDrawItem{nullptr, TrayMenuDrawItem::Kind::Separator, false}, menu);
     push(IDM_CAPTURE_NOW, 0, TrayMenuDrawItem{L"Capture Now (PrtSc / Alt+A)", TrayMenuDrawItem::Kind::Item, false}, menu);
+    push(IDM_SCROLL_CAPTURE, 0, TrayMenuDrawItem{L"Scrolling Capture...", TrayMenuDrawItem::Kind::Item, false}, menu);
     push(IDM_QUICK_OCR, 0, TrayMenuDrawItem{L"Quick OCR (Alt+T)", TrayMenuDrawItem::Kind::Item, false}, menu);
     push(IDM_PIN_CLIPBOARD, 0, TrayMenuDrawItem{L"Pin Clipboard (Alt+P)", TrayMenuDrawItem::Kind::Item, false}, menu);
     push(IDM_DELAY_3S, 0, TrayMenuDrawItem{L"Delayed Capture (3s)", TrayMenuDrawItem::Kind::Item, false}, menu);
@@ -486,6 +494,9 @@ void TrayHostWindow::ScheduleCapture(int delaySeconds) {
     if (hwnd_ == nullptr) {
         return;
     }
+    if (scrollCapture_.IsActive()) {
+        return;
+    }
     ::KillTimer(hwnd_, kDelayCaptureTimerId);
     if (delaySeconds <= 0) {
         StartCaptureNow();
@@ -495,7 +506,7 @@ void TrayHostWindow::ScheduleCapture(int delaySeconds) {
 }
 
 void TrayHostWindow::StartCaptureNow(pikasnip::overlay::OverlayMode mode) {
-    if (overlay_.isOpen()) {
+    if (overlay_.isOpen() || scrollCapture_.IsActive()) {
         return;
     }
 
@@ -525,7 +536,7 @@ void TrayHostWindow::StartCaptureNow(pikasnip::overlay::OverlayMode mode) {
 }
 
 void TrayHostWindow::PinFromClipboard() {
-    if (overlay_.isOpen()) {
+    if (overlay_.isOpen() || scrollCapture_.IsActive()) {
         return;
     }
     if (!d2d_.isInitialized()) {
@@ -548,12 +559,85 @@ void TrayHostWindow::PinFromClipboard() {
     PinFrame(std::move(frame), std::nullopt);
 }
 
+void TrayHostWindow::StartScrollCapture(pikasnip::platform::RectI region) {
+    if (scrollCapture_.IsActive()) {
+        return;
+    }
+    if (!d2d_.isInitialized()) {
+        (void)d2d_.Initialize();
+    }
+
+    (void)scrollCapture_.Start(
+        hInstance_,
+        hwnd_,
+        region,
+        captureEngine_,
+        [this](pikasnip::capture::CapturedFrame&& frame, pikasnip::platform::RectI doneRegion) {
+            try {
+                bool copied = false;
+                if (frame.isValid() && d2d_.wicFactory() != nullptr) {
+                    copied = pikasnip::platform::CopyImageToClipboard(
+                        hwnd_,
+                        d2d_.wicFactory(),
+                        frame.bgraPixels.data(),
+                        frame.width,
+                        frame.height,
+                        frame.strideBytes);
+                }
+                PinFrame(std::move(frame), POINT{doneRegion.left, doneRegion.top}, true);
+                if (!copied) {
+                    (void)toast_.Show(
+                        hInstance_,
+                        L"Scrolling capture pinned, but clipboard copy failed",
+                        true);
+                }
+            } catch (const std::bad_alloc&) {
+                (void)toast_.Show(
+                    hInstance_,
+                    L"Scrolling capture failed: out of memory.",
+                    true);
+                captureEngine_.TrimStandbyResources();
+                if (pinManager_.count() == 0U) {
+                    ::SetProcessWorkingSetSize(
+                        ::GetCurrentProcess(),
+                        static_cast<SIZE_T>(-1),
+                        static_cast<SIZE_T>(-1));
+                }
+            }
+        },
+        [this](std::wstring_view message, bool isError) {
+            const bool manualPrompt =
+                message.find(L"Scroll manually") != std::wstring_view::npos;
+            scrollPromptActive_ = manualPrompt;
+            (void)toast_.Show(
+                hInstance_,
+                message,
+                isError,
+                manualPrompt ? 60000U : 2000U);
+        },
+        [this]() {
+            if (scrollPromptActive_) {
+                scrollPromptActive_ = false;
+                toast_.Close();
+            }
+            captureEngine_.TrimStandbyResources();
+            if (pinManager_.count() == 0U) {
+                ::SetProcessWorkingSetSize(
+                    ::GetCurrentProcess(),
+                    static_cast<SIZE_T>(-1),
+                    static_cast<SIZE_T>(-1));
+            }
+        });
+}
+
 void TrayHostWindow::PinFrame(
     pikasnip::capture::CapturedFrame&& frame,
-    std::optional<POINT> initialPos) {
+    std::optional<POINT> initialPos,
+    bool fitToWorkArea) {
     pikasnip::pin::PinOptions options;
     options.alwaysOnTop = true;
     options.initialPosition = initialPos;
+    options.fitToWorkArea = fitToWorkArea;
 
     const bool ok = pinManager_.CreatePin(
         hInstance_,
@@ -644,6 +728,9 @@ LRESULT TrayHostWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         }
 
         case WM_HOTKEY: {
+            if (scrollCapture_.HandleHotkey(wParam)) {
+                return 0;
+            }
             const int id = static_cast<int>(wParam);
             if (id == kHotkeyDefaultCapture || id == kHotkeyAltCapture) {
                 ScheduleCapture(settings_.delaySeconds);
@@ -656,6 +743,9 @@ LRESULT TrayHostWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         }
 
         case WM_TIMER: {
+            if (scrollCapture_.HandleTimer(wParam)) {
+                return 0;
+            }
             if (wParam == kDelayCaptureTimerId) {
                 ::KillTimer(hwnd, kDelayCaptureTimerId);
                 StartCaptureNow();
@@ -686,6 +776,9 @@ LRESULT TrayHostWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
             switch (LOWORD(wParam)) {
                 case IDM_CAPTURE_NOW:
                     StartCaptureNow();
+                    return 0;
+                case IDM_SCROLL_CAPTURE:
+                    StartCaptureNow(pikasnip::overlay::OverlayMode::ScrollCapture);
                     return 0;
                 case IDM_QUICK_OCR:
                     StartCaptureNow(pikasnip::overlay::OverlayMode::QuickOcr);

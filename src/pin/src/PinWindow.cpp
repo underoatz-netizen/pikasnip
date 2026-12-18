@@ -140,6 +140,7 @@ bool PinWindow::Create(
     isAuthoring_ = false;
 
     scale_ = std::clamp(options_.initialScale, kMinScale, kMaxScale);
+    minScale_ = kMinScale;
     opacity_ = std::clamp(options_.initialOpacity, kMinOpacity, kMaxOpacity);
     dragging_ = false;
     rightPressed_ = false;
@@ -155,7 +156,53 @@ bool PinWindow::Create(
     int32_t posX = 0;
     int32_t posY = 0;
 
-    if (options_.initialPosition.has_value()) {
+    if (options_.fitToWorkArea) {
+        POINT probe{};
+        if (options_.initialPosition.has_value()) {
+            probe = *options_.initialPosition;
+        } else if (!::GetCursorPos(&probe)) {
+            probe = {0, 0};
+        }
+        HMONITOR monitor = ::MonitorFromPoint(probe, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        pikasnip::platform::RectI workArea = pikasnip::platform::GetVirtualScreenRect();
+        if (monitor != nullptr && ::GetMonitorInfoW(monitor, &mi)) {
+            workArea = pikasnip::platform::RectI::fromWin32(mi.rcWork);
+        }
+        if (workArea.isEmpty()) {
+            workArea = pikasnip::platform::RectI{
+                0, 0, ::GetSystemMetrics(SM_CXSCREEN), ::GetSystemMetrics(SM_CYSCREEN)};
+        }
+
+        const double maxW = static_cast<double>(workArea.width()) * 0.85;
+        const double maxH = static_cast<double>(workArea.height()) * 0.85;
+        if (maxW > 0.0 && maxH > 0.0) {
+            const float fitScale = static_cast<float>(std::min(
+                maxW / static_cast<double>(image_.width),
+                maxH / static_cast<double>(image_.height)));
+            scale_ = std::min(scale_, fitScale);
+        }
+        minScale_ = std::min(kMinScale, scale_);
+        if (minScale_ < 0.01f) {
+            minScale_ = 0.01f;
+        }
+        scale_ = std::max(scale_, minScale_);
+
+        winW = std::max(kMinWindowDim, static_cast<int32_t>(std::lround(static_cast<double>(image_.width) * scale_)));
+        winH = std::max(kMinWindowDim, static_cast<int32_t>(std::lround(static_cast<double>(image_.height) * scale_)));
+
+        const int32_t desiredX = options_.initialPosition.has_value()
+            ? options_.initialPosition->x
+            : workArea.left + (workArea.width() - winW) / 2;
+        const int32_t desiredY = options_.initialPosition.has_value()
+            ? options_.initialPosition->y
+            : workArea.top + (workArea.height() - winH) / 2;
+        const int32_t maxX = std::max(workArea.left, workArea.right - winW);
+        const int32_t maxY = std::max(workArea.top, workArea.bottom - winH);
+        posX = std::clamp(desiredX, workArea.left, maxX);
+        posY = std::clamp(desiredY, workArea.top, maxY);
+    } else if (options_.initialPosition.has_value()) {
         winW = std::max(kMinWindowDim, static_cast<int32_t>(std::lround(static_cast<double>(image_.width) * scale_)));
         winH = std::max(kMinWindowDim, static_cast<int32_t>(std::lround(static_cast<double>(image_.height) * scale_)));
         const POINT clamped = ClampTopLeftToVirtualScreen(
@@ -296,7 +343,7 @@ bool PinWindow::SetScale(float scale, std::optional<POINT> anchorScreenPt) noexc
         return false;
     }
 
-    const float clampedScale = std::clamp(scale, kMinScale, kMaxScale);
+    const float clampedScale = std::clamp(scale, minScale_, kMaxScale);
     const int32_t newW = std::max(
         kMinWindowDim,
         static_cast<int32_t>(std::lround(static_cast<double>(image_.width) * clampedScale)));

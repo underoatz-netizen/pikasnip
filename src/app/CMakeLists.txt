@@ -2,6 +2,8 @@ add_executable(PikaSnip WIN32
     main.cpp
     HotkeyManager.h
     HotkeyManager.cpp
+    ScrollCaptureController.h
+    ScrollCaptureController.cpp
     TrayHostWindow.h
     TrayHostWindow.cpp
     "${CMAKE_SOURCE_DIR}/assets/pikasnip.rc"

@@ -1,6 +1,7 @@
 add_executable(pikasnip_tests
     milestone1_tests.cpp
     milestone3_tests.cpp
+    milestone4_tests.cpp
 )
 
 target_link_libraries(pikasnip_tests

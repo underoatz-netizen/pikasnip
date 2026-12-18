@@ -3,11 +3,13 @@ add_library(pikasnip_capture STATIC
     include/pikasnip/capture/CapturedFrame.h
     include/pikasnip/capture/DxgiDuplicator.h
     include/pikasnip/capture/GdiCaptureFallback.h
+    include/pikasnip/capture/ScrollStitcher.h
     include/pikasnip/capture/WindowDetector.h
     src/CaptureEngine.cpp
     src/CapturedFrame.cpp
     src/DxgiDuplicator.cpp
     src/GdiCaptureFallback.cpp
+    src/ScrollStitcher.cpp
     src/WindowDetector.cpp
 )
 

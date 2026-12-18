@@ -111,7 +111,7 @@ bool PinToolbarWindow::ShowForPin(
     pikasnip::platform::RectI monitorWork{};
     UINT dpi = 96U;
     QueryMonitorWorkAndDpi(pinRect, ownerPinHwnd_, monitorWork, dpi);
-    toolbar_.ComputeLayout(pinRect, monitorWork, dpi, false);
+    toolbar_.ComputeLayout(pinRect, monitorWork, dpi, false, false);
     const pikasnip::platform::RectI bounds = toolbar_.bounds();
     if (bounds.isEmpty()) {
         return false;
@@ -185,7 +185,7 @@ void PinToolbarWindow::SyncPosition(pikasnip::platform::RectI pinRect) {
     pikasnip::platform::RectI monitorWork{};
     UINT dpi = 96U;
     QueryMonitorWorkAndDpi(pinRect, ownerPinHwnd_, monitorWork, dpi);
-    toolbar_.ComputeLayout(pinRect, monitorWork, dpi, false);
+    toolbar_.ComputeLayout(pinRect, monitorWork, dpi, false, false);
     const pikasnip::platform::RectI bounds = toolbar_.bounds();
     if (bounds.isEmpty()) {
         return;

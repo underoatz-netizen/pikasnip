@@ -44,10 +44,10 @@ struct ItemSpec {
     bool isSeparator = false;
 };
 
-std::vector<ItemSpec> BuildToolbarSpecs(bool includePinAction) {
+std::vector<ItemSpec> BuildToolbarSpecs(bool includePinAction, bool includeScrollAction) {
     using pikasnip::annotations::AnnotationTool;
     std::vector<ItemSpec> specs;
-    specs.reserve(27);
+    specs.reserve(28);
 
     auto addTool = [&](ToolbarActionKind kind, AnnotationTool tool) {
         ItemSpec s;
@@ -114,6 +114,9 @@ std::vector<ItemSpec> BuildToolbarSpecs(bool includePinAction) {
         addAction(ToolbarActionKind::Pin);
     }
     addAction(ToolbarActionKind::Ocr);
+    if (includeScrollAction) {
+        addAction(ToolbarActionKind::ScrollCapture);
+    }
     addAction(ToolbarActionKind::Save);
     addAction(ToolbarActionKind::Copy);
     addAction(ToolbarActionKind::Cancel);
@@ -335,6 +338,22 @@ void DrawButtonIcon(
             break;
         }
 
+        case ToolbarActionKind::ScrollCapture: {
+            const auto line = [&](float x1, float y1, float x2, float y2) {
+                rt->DrawLine(
+                    D2D1::Point2F(cx + x1 * scale, cy + y1 * scale),
+                    D2D1::Point2F(cx + x2 * scale, cy + y2 * scale),
+                    brush, strokeW);
+            };
+            line(-6.0f, -5.0f, 0.0f, -5.0f);
+            line(-6.0f, -1.0f, -1.0f, -1.0f);
+            line(-6.0f, 3.0f, -2.0f, 3.0f);
+            line(4.0f, -5.0f, 4.0f, 5.0f);
+            line(1.0f, 2.0f, 4.0f, 5.0f);
+            line(4.0f, 5.0f, 7.0f, 2.0f);
+            break;
+        }
+
         case ToolbarActionKind::Save: {
             const float r = iconR * 0.85f;
             rt->DrawLine(D2D1::Point2F(cx, cy - r), D2D1::Point2F(cx, cy + r * 0.4f), brush, strokeW);
@@ -379,7 +398,8 @@ void FloatingToolbar::ComputeLayout(
     pikasnip::platform::RectI selectionRect,
     pikasnip::platform::RectI monitorBounds,
     UINT dpi,
-    bool includePinAction) {
+    bool includePinAction,
+    bool includeScrollAction) {
     buttons_.clear();
     scale_ = static_cast<float>(dpi != 0 ? dpi : 96U) / 96.0f;
 
@@ -394,7 +414,7 @@ void FloatingToolbar::ComputeLayout(
         ? 1920
         : std::max(80, monitorBounds.width() - margin * 2);
 
-    const std::vector<ItemSpec> specs = BuildToolbarSpecs(includePinAction);
+    const std::vector<ItemSpec> specs = BuildToolbarSpecs(includePinAction, includeScrollAction);
 
     // Flow-wrap relative to (0, 0) so wide desktops get a single horizontal bar,
     // while narrow monitors wrap cleanly inside monitorBounds.

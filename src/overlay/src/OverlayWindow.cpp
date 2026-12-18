@@ -473,9 +473,12 @@ void OverlayWindow::Render() {
         brush_->SetColor(HexColor(0x3A3A3A, 1.0f));
         renderTarget_->DrawRoundedRectangle(D2D1::RoundedRect(barRect, 6.0f * scale, 6.0f * scale), brush_.Get(), 1.0f);
 
-        const wchar_t* hintText = (mode_ == OverlayMode::QuickOcr)
-            ? L"Quick OCR: Click Window / Drag Region  |  Esc: Cancel"
-            : L"Click Window / Drag: Select  |  C: Copy HEX  |  Esc: Cancel";
+        const wchar_t* hintText = L"Click Window / Drag: Select  |  C: Copy HEX  |  Esc: Cancel";
+        if (mode_ == OverlayMode::QuickOcr) {
+            hintText = L"Quick OCR: Click Window / Drag Region  |  Esc: Cancel";
+        } else if (mode_ == OverlayMode::ScrollCapture) {
+            hintText = L"Select an area to scroll-capture  |  Esc: Cancel";
+        }
         brush_->SetColor(HexColor(0xE5E7EB, 1.0f));
         renderTarget_->DrawText(
             hintText,
@@ -594,6 +597,10 @@ void OverlayWindow::SetOcrCallback(OcrCallback fn) {
     ocrCallback_ = std::move(fn);
 }
 
+void OverlayWindow::SetScrollCallback(ScrollCallback fn) {
+    scrollCallback_ = std::move(fn);
+}
+
 bool OverlayWindow::FlattenActiveSelection(
     pikasnip::capture::CapturedFrame& outFlattened,
     pikasnip::platform::RectI& outRegion,
@@ -652,6 +659,19 @@ void OverlayWindow::RequestOcr() {
     Close(true);
     if (cb) {
         cb(std::move(flattened));
+    }
+}
+
+void OverlayWindow::RequestScrollCapture() {
+    const auto region = controller_.selectedRect();
+    if (region.isEmpty()) {
+        return;
+    }
+
+    ScrollCallback cb = scrollCallback_;
+    Close(true);
+    if (cb) {
+        cb(region);
     }
 }
 
@@ -755,6 +775,9 @@ void OverlayWindow::ExecuteToolbarAction(const ToolbarHit& hit) {
             break;
         case ToolbarActionKind::Ocr:
             RequestOcr();
+            break;
+        case ToolbarActionKind::ScrollCapture:
+            RequestScrollCapture();
             break;
         case ToolbarActionKind::Save:
             SaveSelectionToFile();
@@ -1071,11 +1094,15 @@ LRESULT OverlayWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             ReleaseOverlayCaptureSafely(hwnd);
 
             const bool commitReq = controller_.consumeCommitRequest();
-            if (mode_ == OverlayMode::QuickOcr) {
+            if (mode_ == OverlayMode::QuickOcr || mode_ == OverlayMode::ScrollCapture) {
                 if ((commitReq || wasDraggingNew) &&
                     controller_.mode() == SelectionMode::Selected &&
                     !controller_.selectedRect().isEmpty()) {
-                    RequestOcr();
+                    if (mode_ == OverlayMode::ScrollCapture) {
+                        RequestScrollCapture();
+                    } else {
+                        RequestOcr();
+                    }
                     return 0;
                 }
             } else if (commitReq) {
@@ -1223,6 +1250,8 @@ LRESULT OverlayWindow::HandleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             if (wParam == VK_RETURN) {
                 if (mode_ == OverlayMode::QuickOcr) {
                     RequestOcr();
+                } else if (mode_ == OverlayMode::ScrollCapture) {
+                    RequestScrollCapture();
                 } else {
                     CommitSelection();
                 }

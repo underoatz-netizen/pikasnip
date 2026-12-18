@@ -365,6 +365,38 @@ void TestPinWindowLifecycleAndManager() {
         M3_EXPECT_TRUE(closedFired);
     }
 
+    // Tall scrolling-capture pin fits display work area (scale below 0.25)
+    {
+        const pikasnip::capture::CapturedFrame tallFrame = MakeSolidFrame(120, 8000, 0x22, 0x44, 0x66);
+        pikasnip::pin::PinWindow pin(d2d);
+        pikasnip::pin::PinOptions opts;
+        opts.alwaysOnTop = true;
+        opts.initialPosition = POINT{40, 40};
+        opts.fitToWorkArea = true;
+
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        const HMONITOR mon = ::MonitorFromPoint(POINT{40, 40}, MONITOR_DEFAULTTONEAREST);
+        M3_EXPECT_TRUE(mon != nullptr && ::GetMonitorInfoW(mon, &mi) != FALSE);
+        const pikasnip::platform::RectI wa = pikasnip::platform::RectI::fromWin32(mi.rcWork);
+
+        M3_EXPECT_TRUE(pin.Create(hInst, tallFrame, opts));
+        M3_EXPECT_TRUE(pin.isOpen());
+        const float fittedScale = pin.scale();
+        M3_EXPECT_TRUE(fittedScale > 0.0f && fittedScale < 0.25f);
+
+        const pikasnip::platform::RectI rc = pin.windowRect();
+        M3_EXPECT_TRUE(rc.left >= wa.left && rc.top >= wa.top);
+        M3_EXPECT_TRUE(rc.right <= wa.right && rc.bottom <= wa.bottom);
+        M3_EXPECT_TRUE(rc.width() <= std::max(24, static_cast<int32_t>(std::lround(120.0 * fittedScale))) + 1);
+        M3_EXPECT_TRUE(rc.height() <= std::max(24, static_cast<int32_t>(std::lround(8000.0 * fittedScale))) + 1);
+
+        M3_EXPECT_TRUE(pin.SetScale(0.01f));
+        M3_EXPECT_TRUE(std::abs(pin.scale() - fittedScale) < 0.001f);
+        M3_EXPECT_TRUE(pin.SetScale(9.0f));
+        M3_EXPECT_TRUE(std::abs(pin.scale() - 4.00f) < 0.001f);
+    }
+
     // Middle-click release inside client rect closes PinWindow
     {
         pikasnip::pin::PinWindow pin(d2d);
@@ -1016,6 +1048,80 @@ void TestOverlayPinAndQuickOcrFlow() {
     }
 }
 
+void TestOverlayScrollCaptureFlow() {
+    using pikasnip::overlay::OverlayMode;
+    using pikasnip::overlay::ToolbarActionKind;
+    using pikasnip::platform::RectI;
+    constexpr RectI tinyMon{0, 0, 200, 200};
+    constexpr RectI selection{25, 35, 165, 115};
+    pikasnip::overlay::FloatingToolbar toolbar;
+    for (const bool includeScroll : {true, false}) {
+        toolbar.ComputeLayout(selection, tinyMon, 96, true, includeScroll);
+        const auto bounds = toolbar.bounds();
+        M3_EXPECT_TRUE(bounds.left >= 0 && bounds.top >= 0);
+        M3_EXPECT_TRUE(bounds.right <= 200 && bounds.bottom <= 200);
+        const auto first = toolbar.GetButtonRect(ToolbarActionKind::ToolRectangle);
+        const auto last = toolbar.GetButtonRect(ToolbarActionKind::Cancel);
+        M3_EXPECT_TRUE(!first.isEmpty() && !last.isEmpty() && last.top > first.top);
+        const auto scroll = toolbar.GetButtonRect(ToolbarActionKind::ScrollCapture);
+        M3_EXPECT_EQ(scroll.isEmpty(), !includeScroll);
+        if (includeScroll) {
+            M3_EXPECT_EQ(
+                toolbar.HitTest(scroll.left + scroll.width() / 2, scroll.top + scroll.height() / 2).kind,
+                ToolbarActionKind::ScrollCapture);
+        }
+    }
+
+    pikasnip::platform::D2dContext d2d;
+    M3_EXPECT_TRUE(SUCCEEDED(d2d.Initialize()));
+    for (const auto mode : {OverlayMode::Standard, OverlayMode::ScrollCapture}) {
+        int scrollCalls = 0;
+        int pinCalls = 0;
+        int ocrCalls = 0;
+        bool closed = false;
+        RectI delivered{};
+        pikasnip::overlay::OverlayWindow overlay(d2d);
+        overlay.SetPinCallback([&](auto&&, RectI) { ++pinCalls; });
+        overlay.SetOcrCallback([&](auto&&) { ++ocrCalls; });
+        overlay.SetScrollCallback([&](RectI region) {
+            M3_EXPECT_TRUE(closed && !overlay.isOpen());
+            delivered = region;
+            ++scrollCalls;
+        });
+        const bool shown = overlay.Show(
+            ::GetModuleHandleW(nullptr), MakeSolidFrame(200, 200, 0x10, 0x20, 0x30),
+            pikasnip::capture::WindowDetector{}, [&](bool) { closed = true; }, mode);
+        M3_EXPECT_TRUE(shown);
+        if (!shown) {
+            continue;
+        }
+
+        const DWORD clipboardBefore = ::GetClipboardSequenceNumber();
+        ::SendMessageW(overlay.hwnd(), WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(25, 35));
+        ::SendMessageW(overlay.hwnd(), WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(165, 115));
+        M3_EXPECT_EQ(scrollCalls, 0);
+        ::SendMessageW(overlay.hwnd(), WM_LBUTTONUP, 0, MAKELPARAM(165, 115));
+        if (mode == OverlayMode::Standard) {
+            M3_EXPECT_EQ(scrollCalls, 0);
+            M3_EXPECT_TRUE(overlay.isOpen());
+            const auto button = overlay.toolbar().GetButtonRect(ToolbarActionKind::ScrollCapture);
+            M3_EXPECT_TRUE(!button.isEmpty());
+            const LPARAM center = MAKELPARAM(button.left + button.width() / 2, button.top + button.height() / 2);
+            ::SendMessageW(overlay.hwnd(), WM_LBUTTONDOWN, MK_LBUTTON, center);
+            ::SendMessageW(overlay.hwnd(), WM_LBUTTONUP, 0, center);
+        }
+        M3_EXPECT_EQ(scrollCalls, 1);
+        M3_EXPECT_TRUE(closed && !overlay.isOpen());
+        M3_EXPECT_EQ(delivered.left, selection.left);
+        M3_EXPECT_EQ(delivered.top, selection.top);
+        M3_EXPECT_EQ(delivered.right, selection.right);
+        M3_EXPECT_EQ(delivered.bottom, selection.bottom);
+        M3_EXPECT_EQ(pinCalls, 0);
+        M3_EXPECT_EQ(ocrCalls, 0);
+        M3_EXPECT_EQ(::GetClipboardSequenceNumber(), clipboardBefore);
+    }
+}
+
 } // namespace
 
 int RunMilestone3Tests() {
@@ -1028,5 +1134,6 @@ int RunMilestone3Tests() {
     TestThaiNormAndOpenThaiOcr();
     TestToastWindowLifecycle();
     TestOverlayPinAndQuickOcrFlow();
+    TestOverlayScrollCaptureFlow();
     return gM3Failures;
 }

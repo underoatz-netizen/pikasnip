@@ -29,6 +29,7 @@ struct PinOptions {
     float initialOpacity = 1.0f;
     float initialScale = 1.0f;
     std::optional<POINT> initialPosition = std::nullopt;
+    bool fitToWorkArea = false;
 };
 
 /// Borderless topmost floating screenshot pin window with zoom, opacity, drag, and post-pin editing tools.
@@ -104,6 +105,7 @@ private:
     bool isAuthoring_ = false;
 
     float scale_ = 1.0f;
+    float minScale_ = 0.25f;
     float opacity_ = 1.0f;
     bool dragging_ = false;
     POINT dragOffset_{};

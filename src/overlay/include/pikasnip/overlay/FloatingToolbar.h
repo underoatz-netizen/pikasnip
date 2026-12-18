@@ -36,7 +36,8 @@ enum class ToolbarActionKind {
     Ocr,
     Save,
     Copy,
-    Cancel
+    Cancel,
+    ScrollCapture
 };
 
 struct ToolbarHit {
@@ -55,7 +56,8 @@ public:
         pikasnip::platform::RectI selectionRect,
         pikasnip::platform::RectI monitorBounds,
         UINT dpi,
-        bool includePinAction = true);
+        bool includePinAction = true,
+        bool includeScrollAction = true);
 
     void Reset() noexcept;
 

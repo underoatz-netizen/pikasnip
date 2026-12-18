@@ -1,6 +1,7 @@
 #pragma once
 
 #include "HotkeyManager.h"
+#include "ScrollCaptureController.h"
 #include "pikasnip/capture/CaptureEngine.h"
 #include "pikasnip/capture/WindowDetector.h"
 #include "pikasnip/ocr/OcrEngine.h"
@@ -40,8 +41,12 @@ private:
     void ShowContextMenu();
     void ScheduleCapture(int delaySeconds);
     void StartCaptureNow(pikasnip::overlay::OverlayMode mode = pikasnip::overlay::OverlayMode::Standard);
+    void StartScrollCapture(pikasnip::platform::RectI region);
     void PinFromClipboard();
-    void PinFrame(pikasnip::capture::CapturedFrame&& frame, std::optional<POINT> initialPos);
+    void PinFrame(
+        pikasnip::capture::CapturedFrame&& frame,
+        std::optional<POINT> initialPos,
+        bool fitToWorkArea = false);
     void RunOcrOnFrame(pikasnip::capture::CapturedFrame&& frame);
     void EnsureTrayMenuFont(UINT dpi) noexcept;
     void MeasureTrayMenuItem(HWND hwnd, LPMEASUREITEMSTRUCT mis) noexcept;
@@ -58,9 +63,11 @@ private:
     bool trayVersion4_ = false;
     HFONT trayMenuFont_ = nullptr;
     UINT trayMenuFontDpi_ = 0;
+    bool scrollPromptActive_ = false;
 
     HotkeyManager hotkeys_;
     pikasnip::capture::CaptureEngine captureEngine_;
+    ScrollCaptureController scrollCapture_;
     pikasnip::overlay::OverlayWindow overlay_;
     pikasnip::pin::PinManager pinManager_;
     pikasnip::ocr::OcrEngine ocrEngine_;

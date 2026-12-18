@@ -1,10 +1,18 @@
-# PikaSnip (v0.1.1)
+# PikaSnip (v0.2.0)
 
 Zero-bloat native Windows screenshot, pin, and offline Thai/English OCR utility by **OZ Lab**.
 
+## Scrolling Capture
+
+1. Press `PrintScreen` / `Alt+A`, then select a region or click a window.
+2. Click the **ScrollCapture** button on the floating toolbar, or choose **Scrolling Capture...** from the tray menu.
+3. Auto-scroll runs while the mouse is over the scrollable area. If auto-scroll is unavailable, it falls back to manual mode: scroll manually while PikaSnip captures new rows, then press **Enter** to finish or **Esc** to cancel. The stitched result opens as a Pin and is copied to the clipboard.
+
+> **Verification note (v0.2.0):** scrolling-capture peak memory, latency, and clean-VM performance have not been measured yet; the figures in the Verification section are from v0.1.0/v0.1.1.
+
 ## Zero-Bloat
 
-- `PikaSnip.exe` is **758,272 bytes**, built with the static CRT (`/MT`): **0 dynamic CRT imports**.
+- `PikaSnip.exe` is **794,624 bytes**, built with the static CRT (`/MT`): **0 dynamic CRT imports**.
 - Idle standby RAM stays **under 15 MB**; `onnxruntime.dll` (v1.32.0) is loaded lazily with
   `LoadLibraryExW` only when OCR runs, so the OCR engine stays unloaded while the app idles.
 - No Electron, WebView2, Qt, .NET runtime, or telemetry.
@@ -58,11 +66,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-msix.ps1 -SelfSign
 
 Outputs in `dist\`:
 
-- `PikaSnip_0.1.1_Portable_x64.zip` — portable folder with the exe, OCR runtime, models, and notices
-- `PikaSnip_0.1.1.0_x64.msix` and `PikaSnip_0.1.1.0_x64.msix.sha256`
-- `PikaSnip_0.1.1.0_x64.cer` — public signing certificate for the trusting machine (`-SelfSign` only)
-- `PikaSnip_0.1.1.0_x64_Store.msix` and `PikaSnip_0.1.1.0_x64_Store.msix.sha256` — Store submission build (`-Store`)
-- `PikaSnip_0.1.1.0_x64_Store.cer` — public certificate of the Store-publisher build (`-Store` only)
+- `PikaSnip_0.2.0_Portable_x64.zip` — portable folder with the exe, OCR runtime, models, and notices
+- `PikaSnip_0.2.0.0_x64.msix` and `PikaSnip_0.2.0.0_x64.msix.sha256`
+- `PikaSnip_0.2.0.0_x64.cer` — public signing certificate for the trusting machine (`-SelfSign` only)
+- `PikaSnip_0.2.0.0_x64_Store.msix` and `PikaSnip_0.2.0.0_x64_Store.msix.sha256` — Store submission build (`-Store`)
+- `PikaSnip_0.2.0.0_x64_Store.cer` — public certificate of the Store-publisher build (`-Store` only)
 - `PikaSnip.exe` — standalone release executable (copied during release packaging)
 - `ThirdPartyNotices.txt` — third-party license notices (copied during release packaging)
 - `SHA256SUMS.txt` — SHA-256 checksums of the portable ZIP and the sideload `.msix` as written by the
@@ -77,7 +85,7 @@ than 30 days, so repeat packaging runs keep the same identity. The private key s
 `-Store` builds the package for Partner Center instead of for sideloading. It rewrites only the
 generated copy in `build\msix-staging-store\AppxManifest.xml`, setting `Identity/Publisher` to
 `CN=32712C20-BC4B-401E-88B4-4958AC476B66`, signs it with a self-signed certificate of that exact
-subject, and writes `PikaSnip_0.1.1.0_x64_Store.msix`. `packaging\msix\AppxManifest.xml` is never
+subject, and writes `PikaSnip_0.2.0.0_x64_Store.msix`. `packaging\msix\AppxManifest.xml` is never
 modified, so `-SelfSign` alone still produces the `CN=OZ Lab` sideload build. Never upload the
 `CN=OZ Lab` package: the Store re-signs the uploaded package, but the upload itself must carry the
 Store publisher subject. The two builds have different package family names, so they install side
@@ -88,7 +96,7 @@ enabled again in the Store build.
 
 ### Portable
 
-Extract `PikaSnip_0.1.1_Portable_x64.zip` to any writable folder and run `PikaSnip.exe`. Settings are
+Extract `PikaSnip_0.2.0_Portable_x64.zip` to any writable folder and run `PikaSnip.exe`. Settings are
 stored in `settings.json` beside the executable.
 
 ### MSIX
@@ -98,14 +106,14 @@ trusting it, confirm the thumbprint is `9F536B494A2FC9724B848064E0E40873A0984408
 as administrator:
 
 ```powershell
-Import-Certificate -FilePath .\dist\PikaSnip_0.1.1.0_x64.cer -CertStoreLocation Cert:\LocalMachine\Root
-Import-Certificate -FilePath .\dist\PikaSnip_0.1.1.0_x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Import-Certificate -FilePath .\dist\PikaSnip_0.2.0.0_x64.cer -CertStoreLocation Cert:\LocalMachine\Root
+Import-Certificate -FilePath .\dist\PikaSnip_0.2.0.0_x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
 ```
 
 Then install, launch, and uninstall (no elevation needed):
 
 ```powershell
-Add-AppxPackage -Path .\dist\PikaSnip_0.1.1.0_x64.msix
+Add-AppxPackage -Path .\dist\PikaSnip_0.2.0.0_x64.msix
 $devPkg = Get-AppxPackage OZLab.PikaSnip | Where-Object Publisher -eq 'CN=OZ Lab'
 explorer.exe "shell:AppsFolder\$($devPkg.PackageFamilyName)!PikaSnip"
 $devPkg | Remove-AppxPackage
@@ -118,6 +126,9 @@ later `-SelfSign` run creates a new certificate, so re-import the new `.cer`. Af
 app, delete the certificate from `Cert:\LocalMachine\Root` and `Cert:\LocalMachine\TrustedPeople`.
 
 ## Verification
+
+> **v0.2.0 note:** scrolling-capture peak memory, latency, and clean-VM performance have not been
+> measured yet; the figures below are from v0.1.0/v0.1.1.
 
 `v0.1.0` was verified on a clean Windows 11 build 26100 virtual machine with no system VC++
 Redistributable installed:

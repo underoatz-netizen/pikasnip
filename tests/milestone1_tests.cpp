@@ -607,6 +607,7 @@ void TestOverlayAnnotationWin32Flow() {
 } // namespace
 
 int RunMilestone3Tests();
+int RunMilestone4Tests();
 
 int main() {
     const pikasnip::platform::ComInitializer com;
@@ -623,11 +624,12 @@ int main() {
     TestAnnotationSessionUndoRedo();
     TestPngSaveAndAnnotationFlatten();
     gFailures += RunMilestone3Tests();
+    gFailures += RunMilestone4Tests();
 
     if (gFailures != 0) {
         std::cerr << gFailures << " test assertion(s) failed.\n";
         return 1;
     }
-    std::cout << "All Milestone 1, 2, and 3 tests passed.\n";
+    std::cout << "All Milestone 1, 2, 3, and 4 tests passed.\n";
     return 0;
 }

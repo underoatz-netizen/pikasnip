@@ -23,7 +23,8 @@ namespace pikasnip::overlay {
 
 enum class OverlayMode {
     Standard,
-    QuickOcr
+    QuickOcr,
+    ScrollCapture
 };
 
 /// Full virtual-screen topmost overlay for frozen capture preview, window hover, region selection,
@@ -39,6 +40,7 @@ public:
         int32_t)>;
     using PinCallback = std::function<void(pikasnip::capture::CapturedFrame&&, pikasnip::platform::RectI)>;
     using OcrCallback = std::function<void(pikasnip::capture::CapturedFrame&&)>;
+    using ScrollCallback = std::function<void(pikasnip::platform::RectI)>;
 
     explicit OverlayWindow(pikasnip::platform::D2dContext& d2d) noexcept;
     ~OverlayWindow();
@@ -57,6 +59,7 @@ public:
     void SetSaveFileCallback(SaveFileFn fn);
     void SetPinCallback(PinCallback fn);
     void SetOcrCallback(OcrCallback fn);
+    void SetScrollCallback(ScrollCallback fn);
 
     [[nodiscard]] bool isOpen() const noexcept { return hwnd_ != nullptr; }
     [[nodiscard]] HWND hwnd() const noexcept { return hwnd_; }
@@ -82,6 +85,7 @@ private:
     void SaveSelectionToFile();
     void RequestPin();
     void RequestOcr();
+    void RequestScrollCapture();
     void ExecuteToolbarAction(const ToolbarHit& hit);
     void CopyCursorHex();
     void UpdateCursorShape(int32_t vx, int32_t vy) const noexcept;
@@ -98,6 +102,7 @@ private:
     SaveFileFn saveFileFn_;
     PinCallback pinCallback_;
     OcrCallback ocrCallback_;
+    ScrollCallback scrollCallback_;
     OverlayMode mode_ = OverlayMode::Standard;
 
     pikasnip::annotations::AnnotationSession annotations_;
